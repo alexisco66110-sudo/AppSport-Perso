@@ -1,8 +1,9 @@
 // Service worker : l'app fonctionne hors ligne. Change VERSION à chaque mise en ligne.
-const VERSION = 'elan-v4';
+const VERSION = 'followsports-v5';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/anim.js', 'js/calories.js', 'js/charts.js', 'js/data.js', 'js/db.js',
+  'js/coach.js', 'js/pages.js', 'js/settings.js', 'js/sports.js', 'js/timer.js',
   'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
 ];
 
@@ -17,7 +18,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && /^(elan|followsports)-/.test(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });

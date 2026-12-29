@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Élan</title>
+  <title>FollowSports</title>
   <meta name="description" content="Suis ton poids et tes séances de sport, en local sur ton iPhone.">
   <meta name="theme-color" content="#050506">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Élan">
+  <meta name="apple-mobile-web-app-title" content="FollowSports">
   <meta name="format-detection" content="telephone=no">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
@@ -43,7 +43,20 @@
         </button>
       </header>
 
-      <article class="card hero rise" id="hero">
+      <button class="card coach rise press" id="coach" data-card="coach" aria-label="Message du jour, toucher pour en voir un autre">
+        <span class="label">Message du jour</span><span class="coach-text" id="coach-text"></span>
+      </button>
+
+      <article class="card next rise" id="next" data-card="next">
+        <div class="card-head"><h2>Prochaine séance</h2><button class="head-link press" id="next-all">Planning</button></div>
+        <div id="next-full">
+          <div class="next-row"><span class="row-ico" id="next-ico"></span><span class="row-main"><span class="row-title" id="next-title"></span><span class="row-sub" id="next-when"></span></span><span class="next-count" id="next-count"></span></div>
+          <button class="btn btn-primary btn-block press" id="next-start">Remplir la séance</button>
+        </div>
+        <div id="next-empty"><p class="empty-line">Choisis tes jours pour lancer le décompte.</p><button class="btn btn-block press" id="next-plan">Créer mon planning</button></div>
+      </article>
+
+      <article class="card hero rise" id="hero" data-card="weight">
         <span class="badge" id="w-badge"></span>
         <div class="hero-main">
           <p class="label">Poids actuel</p>
@@ -54,10 +67,11 @@
           </div>
         </div>
         <div class="spark" id="w-spark" aria-hidden="true"></div>
+        <p class="foot" id="w-info"></p>
       </article>
 
       <article class="card empty-hero rise" id="hero-empty" hidden>
-        <h2>Bienvenue sur Élan</h2>
+        <h2>Bienvenue sur FollowSports</h2>
         <p>Ajoute ta première pesée ou ta première séance pour voir tes chiffres s’animer.</p>
         <div class="row-btns">
           <button class="btn btn-primary press" id="empty-add">Ajouter</button>
@@ -65,7 +79,7 @@
         </div>
       </article>
 
-      <article class="card rings-card rise" style="--i:1">
+      <article class="card rings-card rise" style="--i:1" data-card="week">
         <div class="card-head">
           <h2>Objectif de la semaine</h2>
           <span class="muted" id="rings-days"></span>
@@ -76,7 +90,11 @@
         </div>
       </article>
 
-      <div class="tiles">
+      <article class="card event rise" style="--i:2" id="event" data-card="goal">
+        <span class="event-count" id="event-count"></span><span class="row-main"><span class="row-title" id="event-name"></span><span class="row-sub" id="event-date"></span></span>
+      </article>
+
+      <div class="tiles" data-card="tiles">
         <article class="card tile rise" style="--i:2">
           <p class="label">Séances</p>
           <div class="big-line"><span class="num num-lg" id="t-sessions"></span></div>
@@ -91,7 +109,14 @@
         </article>
       </div>
 
-      <article class="card rise" style="--i:4" id="recent-card">
+      <article class="card rise" style="--i:4" id="streak" data-card="streak">
+        <p class="label">Semaines réussies</p>
+        <div class="big-line"><span class="num num-lg" id="streak-n"></span><span class="streak-unit" id="streak-unit"></span></div>
+        <div class="blocks" id="streak-weeks" aria-hidden="true"></div>
+        <p class="foot" id="streak-foot"></p>
+      </article>
+
+      <article class="card rise" style="--i:4" id="recent-card" data-card="recent">
         <div class="card-head"><h2>Dernières activités</h2></div>
         <ul class="rows" id="recent"></ul>
       </article>
@@ -134,6 +159,11 @@
         </div>
         <div id="sport-chart"></div>
         <button class="link-row press" id="sport-more"><span id="sport-more-label">Voir les séances</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+      </article>
+
+      <article class="card rise" style="--i:2" id="records-card">
+        <div class="card-head"><h2>Records</h2><span class="muted">meilleure série</span></div>
+        <ul class="recs" id="records"></ul>
       </article>
     </section>
 
@@ -186,6 +216,7 @@
     </div>
   </div>
 
+  <div class="rest" id="rest"></div>
   <div class="toast" id="toast" role="status"></div>
   <canvas id="confetti" aria-hidden="true"></canvas>
   <input type="file" id="import-file" accept="application/json,.json" hidden>

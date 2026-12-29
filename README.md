@@ -1,4 +1,4 @@
-# Élan
+# FollowSports
 
 PWA iPhone de suivi du poids et du sport. Aucune dépendance ni compilation : ce sont des fichiers statiques.
 

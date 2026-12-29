@@ -25,6 +25,9 @@ Le poids utilisé est celui de la dernière pesée à la date de la séance ou a
 | Kick boxing | Légère | 5,3 | 318 | 398 | 477 | 15425 : Martial Arts, slower pace, novice performers, practice |
 | Kick boxing | Modérée | 7,3 | 438 | 548 | 657 | 15457 : Kickboxing |
 | Kick boxing | Intense | 10,3 | 618 | 773 | 927 | 15430 : Martial Arts, moderate pace (dont kick boxing, Muay Thai) |
+| Football | Légère | 3,5 | 210 | 263 | 315 | 15615 : Walking football/soccer |
+| Football | Modérée | 7,0 | 420 | 525 | 630 | 15610 : Soccer, casual, general |
+| Football | Intense | 9,5 | 570 | 713 | 855 | 15605 : Soccer, competitive |
 | Vélo | Légère | 4,0 | 240 | 300 | 360 | 01010 : Bicycling, <10 mph, leisure |
 | Vélo | Modérée | 6,8 | 408 | 510 | 612 | 01020 : Bicycling, 10-11.9 mph, leisure, slow |
 | Vélo | Intense | 10,0 | 600 | 750 | 900 | 01040 : Bicycling, 14-15.9 mph, fast, vigorous |
@@ -45,6 +48,8 @@ Le poids utilisé est celui de la dernière pesée à la date de la séance ou a
 | Autre | Intense | 7,5 | 450 | 563 | 675 | 02040 : Circuit training with kettlebells, vigorous |
 
 Les libellés d'intensité et le choix de l'activité retenue pour chacun sont des choix de l'app, pas du Compendium. La ligne « Autre » est une approximation.
+
+Les sports ajoutés à la main utilisent une approximation selon le niveau d'effort choisi : doux (2,5 / 3,5 / 5), moyen (4 / 6 / 8) ou costaud (6 / 8 / 10,5).
 
 ## Kick boxing
 

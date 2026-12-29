@@ -176,12 +176,12 @@ export function weekStats(workouts, today = new Date()) {
   };
 }
 
-// Poids actuel et variation par rapport à la dernière pesée d'il y a 7 jours ou plus.
-export function currentWeight(weights, today = new Date()) {
+// Poids actuel et variation par rapport à la pesée faite au moins 7 jours avant la dernière.
+export function currentWeight(weights) {
   const daily = dailyWeights(weights);
   if (!daily.length) return null;
   const last = daily[daily.length - 1];
-  const ref = addDays(parseDay(dayKey(today)), -7);
+  const ref = addDays(last.day, -7);
   const before = [...daily].reverse().find((p) => p.day <= ref) || (daily.length > 1 ? daily[0] : null);
   return {
     value: last.value,
