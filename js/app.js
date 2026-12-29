@@ -12,6 +12,7 @@ import { beaten, coachLine, countdown, daysUntil, lastExercise, nextSlot, record
 import { ACCENTS, CARDS, DEFAULTS, cleanCards, cleanExercises, cleanSettings } from './settings.js';
 import { startRest } from './timer.js';
 import { initPages } from './pages.js';
+import { fetchGarmin, garminInfo, markSynced, merge, skipActivity, toWorkout } from './garmin.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -719,11 +720,13 @@ function celebrate(button) {
 async function deleteEntry(store, entry) {
   const rec = strip(entry);
   await db.remove(store, rec.id);
+  if (rec.garminId) skipActivity(rec.garminId, true);
   state[store] = state[store].filter((r) => r.id !== rec.id);
   closeSheet();
   enterTab(state.tab);
   showToast('Entrée supprimée', 'Annuler', async () => {
     await db.put(store, rec);
+    if (rec.garminId) skipActivity(rec.garminId, false);
     state[store].push(rec);
     enterTab(state.tab);
   });
@@ -882,13 +885,14 @@ const paceText = (min, km) => {
 };
 
 function workoutCells(w, burn) {
-  const cells = [['≈ Calories', burn != null ? fmtNum(burn) : '–', 'kcal']];
-  cells.push(['Intensité', usesSpeed(w) ? 'Selon vitesse' : INTENSITIES[w.intensity] || INTENSITIES.mid, '']);
+  const cells = [[w.burn ? 'Calories' : '≈ Calories', burn != null ? fmtNum(burn) : '–', 'kcal']];
+  if (!w.burn) cells.push(['Intensité', usesSpeed(w) ? 'Selon vitesse' : INTENSITIES[w.intensity] || INTENSITIES.mid, '']);
   if (w.distance) {
     cells.push(['Distance', fmtNum(w.distance, w.distance % 1 ? 1 : 0), 'km']);
     if (w.type === 'course' || w.type === 'marche') cells.push(['Allure', paceText(w.duration, w.distance), '/km']);
     else cells.push(['Vitesse', fmtNum(w.distance / (w.duration / 60), 1), 'km/h']);
   }
+  if (w.hr) cells.push(['Cœur moyen', fmtNum(w.hr), 'bpm']);
   if (w.load) cells.push(['Charge', fmtNum(w.load, w.load % 1 ? 1 : 0), 'kg']);
   return cells;
 }
@@ -937,7 +941,7 @@ function openWorkoutPage(id) {
           <ul class="ex-view">${w.exercises.map((x) => `<li><b>${esc(x.name)}</b><span>${x.sets.map((s) => `<i>${setText(s)}</i>`).join('')}</span></li>`).join('')}</ul>
         </article>` : ''}
         ${w.note ? `<article class="card rise" style="--i:2"><div class="card-head"><h2>Note</h2></div><p class="note-text">${esc(w.note)}</p></article>` : ''}
-        ${burn != null ? `<article class="card rise" style="--i:2">
+        ${burn != null && !w.burn ? `<article class="card rise" style="--i:2">
           <div class="card-head"><h2>Calcul des calories</h2></div>
           <p class="formula">${fmtNum(metFor(w), 1)} MET × ${fmtNum(kg, 1)} kg × ${hoursText(w.duration)} h</p>
           <p class="foot">Estimation moyenne, pas une mesure.</p>
@@ -989,6 +993,7 @@ function openSettings() {
         <button class="set-btn" data-page="openSports">Mes sports</button>
         <button class="set-btn" data-page="openHome">Écran d’accueil</button>
         <button class="set-btn" data-page="openMessages">Messages</button>
+        <button class="set-btn" data-page="openGarmin">Montre Garmin</button>
       </div>
       <p class="set-title">Objectifs de la semaine</p>
       <div class="set-group">
@@ -1137,6 +1142,8 @@ function sanitizeWorkout(r) {
     id: r.id, date: r.date, duration: r.duration, type: hasSport(r.type) ? r.type : 'autre',
     intensity: INTENSITIES[r.intensity] ? r.intensity : 'mid',
     distance: posOrNull(r.distance), load: posOrNull(r.load),
+    ...(/^\d{1,20}$/.test(r.garminId) ? { garminId: String(r.garminId) } : {}),
+    ...(posOrNull(r.burn) ? { burn: r.burn } : {}), ...(posOrNull(r.hr) ? { hr: r.hr } : {}),
     createdAt: Number(r.createdAt) || parseDay(r.date).getTime(), ...(r.demo ? { demo: true } : {}),
   };
 }
@@ -1208,9 +1215,36 @@ async function loadState() {
   setSports(state.settings.sports);
 }
 
+/* ---------- Garmin ---------- */
+let syncing = null;
+// Un seul appel à la fois, même si l'utilisateur appuie pendant la synchro automatique.
+function syncGarmin() {
+  syncing ??= (async () => {
+    const list = await fetchGarmin();
+    const recs = merge(list.map((a) => toWorkout(a, hasSport)), state.workouts, garminInfo().skip);
+    if (recs.length) {
+      await db.put('workouts', ...recs);
+      const ids = new Set(recs.map((w) => w.id));
+      state.workouts = [...state.workouts.filter((w) => !ids.has(w.id)), ...recs];
+    }
+    markSynced();
+    return recs.length;
+  })().finally(() => { syncing = null; });
+  return syncing;
+}
+const busy = () => sheet.classList.contains('open') || pageStack.length > 0;
+async function autoSync() {
+  const { code, last } = garminInfo();
+  if (!code || !navigator.onLine || Date.now() - (last || 0) < 30 * 6e4) return;
+  try {
+    const n = await syncGarmin();
+    if (n && !busy()) { enterTab(state.tab); showToast(`${n} séance${n > 1 ? 's' : ''} Garmin ajoutée${n > 1 ? 's' : ''}`); }
+  } catch { /* la page Garmin affiche l'erreur quand on synchronise à la main */ }
+}
+
 const pages = initPages({
   $, esc, state, db, saveSetting, pushPage, openSheet, closeSheet, showToast, shareFile, formError,
-  refresh: () => enterTab(state.tab),
+  refresh: () => enterTab(state.tab), syncGarmin,
 });
 
 // iOS 26 : une app installée peut recevoir une fenêtre plus courte que l'écran, d'où une bande noire en bas.
@@ -1229,12 +1263,14 @@ async function boot() {
   applyTheme();
   goTab(0, { force: true });
   navigator.storage?.persist?.();
+  autoSync();
 
   // Au retour dans l'app : la date a pu changer et les compteurs rejouent.
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) hiddenAt = Date.now();
-    else if (Date.now() - hiddenAt > 60000 && !sheet.classList.contains('open')) enterTab(state.tab);
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    autoSync();
+    if (Date.now() - hiddenAt > 60000 && !sheet.classList.contains('open')) enterTab(state.tab);
   });
 
   const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);

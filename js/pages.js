@@ -2,6 +2,7 @@
 import { BUILTIN, EFFORTS, ICONS, activeSports, allSports, setSports, sportOf } from './sports.js';
 import { DAYS, ICS_WEEKS, TONES, buildIcs, parseProgram, programText, slotsOn, toneSample, weekday } from './coach.js';
 import { CARDS, cleanCards } from './settings.js';
+import { garminInfo, setCode } from './garmin.js';
 
 const PLUS = '<span aria-hidden="true">+</span>';
 const arrow = (d) => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
@@ -17,7 +18,7 @@ const TEMPLATE = [
   [6, 'Upper volume', 'muscu', 'Développé incliné haltères 4x10\nTirage horizontal 4x12\nÉlévations latérales 4x15\nCurl marteau 3x12'],
 ];
 
-export function initPages({ $, esc, state, db, saveSetting, pushPage, openSheet, closeSheet, showToast, shareFile, formError, refresh }) {
+export function initPages({ $, esc, state, db, saveSetting, pushPage, openSheet, closeSheet, showToast, shareFile, formError, refresh, syncGarmin }) {
   const finish = () => { closeSheet(); refresh(); };
 
   /* ---------- Planning ---------- */
@@ -223,5 +224,43 @@ export function initPages({ $, esc, state, db, saveSetting, pushPage, openSheet,
     });
   }
 
-  return { openPlan, openSports, openHome, openMessages };
+  /* ---------- Garmin ---------- */
+  function openGarmin() {
+    pushPage({
+      eyebrow: 'Synchronisation',
+      title: 'Montre Garmin',
+      render(body) {
+        const { code, last } = garminInfo();
+        const when = last ? new Date(last).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'jamais';
+        body.innerHTML = `
+          <article class="card"><p class="label">Dernière synchro</p><p class="coach-text">${esc(when)}</p></article>
+          <div class="field"><label for="g-code">Code d’accès</label><input id="g-code" type="password" autocomplete="off" placeholder="APP_CODE" value="${esc(code || '')}"></div>
+          <p class="form-error" role="alert"></p>
+          <button class="btn btn-primary btn-block press" id="g-sync">Synchroniser</button>
+          <p class="set-note">Entre ici le code APP_CODE choisi dans Vercel, jamais ta clé Garmin. Ensuite, tes séances arrivent à l’ouverture de l’app. Une séance déjà notée le même jour, dans le même sport, est complétée avec les données de la montre.</p>
+          ${code ? '<button class="btn btn-block btn-danger press" id="g-off">Déconnecter</button>' : ''}`;
+        $('#g-sync', body).onclick = async (e) => {
+          const button = e.currentTarget;
+          const value = $('#g-code', body).value.trim();
+          if (!value) { formError(body, 'Entre ton code d’accès.', $('#g-code', body)); return; }
+          if (value !== code) setCode(value);
+          button.disabled = true;
+          button.textContent = 'Synchronisation…';
+          try {
+            const n = await syncGarmin();
+            refresh();
+            showToast(n ? `${n} séance${n > 1 ? 's' : ''} mise${n > 1 ? 's' : ''} à jour` : 'Rien de nouveau');
+          } catch (err) {
+            button.disabled = false;
+            button.textContent = 'Synchroniser';
+            formError(body, `${err.message}.`);
+          }
+        };
+        if (code) $('#g-off', body).onclick = () => { setCode(''); refresh(); showToast('Garmin déconnecté'); };
+        return true;
+      },
+    });
+  }
+
+  return { openPlan, openSports, openHome, openMessages, openGarmin };
 }

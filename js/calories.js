@@ -46,6 +46,7 @@ export function weightOn(weights, date) {
 }
 
 export function kcal(w, weights) {
+  if (w.burn > 0) return w.burn; // mesuré par la montre
   const kg = weightOn(weights, w.date);
   if (kg == null || !(w.duration > 0)) return null;
   return Math.round(metFor(w) * kg * (w.duration / 60));
