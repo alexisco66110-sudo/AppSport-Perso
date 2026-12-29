@@ -1,14 +1,14 @@
 // FollowSports : logique de l'application (onglets, vues, feuille d'ajout, réglages, export/import).
 import * as db from './db.js';
-import { Odometer, confetti, installSpring, reduced } from './anim.js';
-import { WeightChart, BarChart, Rings, drawSpark } from './charts.js';
+import { Odometer, reduced } from './anim.js';
+import { WeightChart, BarChart, drawSpark } from './charts.js';
 import {
-  dayKey, parseDay, fmtNum, fmtSigned, longDate, relativeDay,
+  addDays, dayKey, parseDay, startOfWeek, fmtNum, fmtSigned, longDate, relativeDay,
   weightModel, sportModel, rangeBounds, rangeStats, weekStats, currentWeight, demoData,
 } from './data.js';
 import { INTENSITIES, MET, kcal, metFor, usesSpeed, weightOn } from './calories.js';
 import { activeSports, hasSport, setSports, sportOf } from './sports.js';
-import { beaten, coachLine, countdown, daysUntil, lastExercise, nextSlot, records, volume, weekStreak } from './coach.js';
+import { beaten, coachLine, countdown, daysUntil, lastExercise, nextSlot, records, slotsOn, volume, weekStreak } from './coach.js';
 import { ACCENTS, CARDS, DEFAULTS, cleanCards, cleanExercises, cleanSettings } from './settings.js';
 import { startRest } from './timer.js';
 import { initPages } from './pages.js';
@@ -28,11 +28,11 @@ const state = {
 function applyTheme() {
   const t = state.settings.theme;
   document.documentElement.dataset.theme = t;
-  $('meta[name="theme-color"]').content = t === 'light' ? '#EEF0F6' : '#07080C';
-  const [, hex, rgb] = ACCENTS[state.settings.accent] || ACCENTS.red;
+  $('meta[name="theme-color"]').content = t === 'light' ? '#f5f6f6' : '#1b1d1f';
+  const [, color, on] = ACCENTS[state.settings.accent] || ACCENTS.neutral;
   const st = document.documentElement.style;
-  ['--accent', '--c-weight', '--c-brand-a', '--c-brand-b'].forEach((v) => st.setProperty(v, hex));
-  st.setProperty('--accent-rgb', rgb);
+  // « Neutre » suit la couleur du texte, définie dans la feuille de style.
+  if (on) { st.setProperty('--accent', color); st.setProperty('--on-accent', on); } else { st.removeProperty('--accent'); st.removeProperty('--on-accent'); }
 }
 async function saveSetting(key, value) {
   state.settings[key] = value;
@@ -41,14 +41,8 @@ async function saveSetting(key, value) {
 
 /* ---------- Vues ---------- */
 const od = {};
-['w-current', 'rings-pct', 't-sessions', 't-minutes', 's-avg', 's-min', 's-max', 's-minutes', 's-sessions'].forEach((id) => { od[id] = new Odometer($(`#${id}`)); });
+['w-current', 's-avg', 's-min', 's-max', 's-minutes', 's-sessions'].forEach((id) => { od[id] = new Odometer($(`#${id}`)); });
 
-const RING_DEFS = [
-  { key: 'sessions', name: 'Séances', a: 'var(--accent)', b: 'var(--accent)', unit: '' },
-  { key: 'minutes', name: 'Minutes', a: 'var(--ring-2)', b: 'var(--ring-2)', unit: ' min' },
-  { key: 'days', name: 'Jours actifs', a: '#8E8E96', b: '#8E8E96', unit: '' },
-];
-const rings = new Rings($('#rings'), RING_DEFS);
 const weightChart = new WeightChart($('#weight-chart'));
 const sportChart = new BarChart($('#sport-chart'), {
   onOpen: (b) => { sportChart.clearPick(); openSessionsPage(b.from, b.to, b.title); },
@@ -56,7 +50,7 @@ const sportChart = new BarChart($('#sport-chart'), {
 
 function renderToday(animate = true) {
   const now = new Date();
-  $('#today-date').textContent = longDate(dayKey(now)).replace(' ', ' · ');
+  $('#today-date').textContent = longDate(dayKey(now));
   const hasAny = state.weights.length || state.workouts.length;
   const cur = currentWeight(state.weights);
   const shown = applyCards();
@@ -72,48 +66,45 @@ function renderToday(animate = true) {
     const box = $('#w-delta');
     if (cur.delta == null) {
       box.hidden = true;
-      $('#w-badge').hidden = true;
     } else {
       box.hidden = false;
       const d = Math.round(cur.delta * 10) / 10;
       box.dataset.dir = d > 0 ? 'up' : d < 0 ? 'down' : 'flat';
       box.dataset.tone = deltaTone(d);
       $('#w-delta-text').textContent = `${fmtSigned(d)} kg sur ${cur.since} j`;
-      $('#w-badge').hidden = false;
-      $('#w-badge').textContent = d > 0 ? 'En hausse' : d < 0 ? 'En baisse' : 'Stable';
     }
     drawSpark($('#w-spark'), cur.spark.map((p) => p.value));
     const target = state.settings.targetWeight;
     const age = daysUntil(cur.date) * -1;
     const info = [];
-    if (target) info.push(Math.abs(target - cur.value) < 0.05 ? `Objectif ${fmtNum(target, 1)} kg atteint` : `Objectif ${fmtNum(target, 1)} kg · écart ${fmtNum(Math.abs(target - cur.value), 1)} kg`);
+    if (target) info.push(Math.abs(target - cur.value) < 0.05 ? `Objectif ${fmtNum(target, 1)} kg atteint` : `Objectif ${fmtNum(target, 1)} kg, écart de ${fmtNum(Math.abs(target - cur.value), 1)} kg`);
     if (age > 2) info.push(`Pesée du ${longDate(cur.date).toLowerCase()}`);
-    $('#w-info').textContent = info.join(' · ');
+    $('#w-info').textContent = info.join('. ');
     $('#w-info').hidden = !info.length;
   }
 
   const week = weekStats(state.workouts, now);
   const s = state.settings;
-  const vals = { sessions: [week.sessions, s.goalSessions], minutes: [week.minutes, s.goalMinutes], days: [week.activeDays, s.goalDays] };
-  rings.set(RING_DEFS.map((r) => vals[r.key][0] / vals[r.key][1]), {
-    fromZero: animate,
-    label: `Objectif de la semaine : ${week.sessions} séances sur ${s.goalSessions}, ${week.minutes} minutes sur ${s.goalMinutes}, ${week.activeDays} jours actifs sur ${s.goalDays}`,
-  });
-  $('#ring-legend').innerHTML = RING_DEFS.map((r) => `
-    <li><i style="background:${r.a}"></i><span class="rl-name">${r.name}</span>
-    <span class="rl-val">${fmtNum(vals[r.key][0])}<small> / ${fmtNum(vals[r.key][1])}${r.unit}</small></span></li>`).join('');
-  const ratios = RING_DEFS.map((r) => Math.min(vals[r.key][0] / vals[r.key][1], 1));
-  od['rings-pct'].set(fmtNum(Math.round((ratios.reduce((a, b) => a + b, 0) / ratios.length) * 100)), { roll: animate });
+  const plural = (n, one, many) => (n > 1 ? many : one);
+  const monday = startOfWeek(now);
+  const doneDays = new Set(state.workouts.map((w) => w.date));
+  $('#week-days').innerHTML = ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((letter, i) => {
+    const day = addDays(monday, i);
+    const key = dayKey(day);
+    const done = doneDays.has(key);
+    const plan = !done && key >= dayKey(now) && slotsOn(s.plan, i).length > 0;
+    const isToday = key === dayKey(now);
+    const label = `${longDate(key)}${done ? ', séance faite' : plan ? ', séance prévue' : ''}`;
+    return `<li class="${[done && 'done', plan && 'plan', isToday && 'today'].filter(Boolean).join(' ')}" aria-label="${label}"><span aria-hidden="true">${letter}</span><b aria-hidden="true">${day.getDate()}</b></li>`;
+  }).join('');
+  $('#week-goals').innerHTML = [
+    [week.sessions, s.goalSessions, plural(s.goalSessions, 'séance', 'séances')],
+    [week.minutes, s.goalMinutes, 'minutes'],
+    [week.activeDays, s.goalDays, plural(s.goalDays, 'jour actif', 'jours actifs')],
+  ].map(([v, goal, name]) => `<li><b>${fmtNum(v)}</b><small> sur ${fmtNum(goal)}</small><span>${name}</span></li>`).join('');
   const left = 7 - ((now.getDay() + 6) % 7) - 1;
-  $('#rings-days').textContent = left === 0 ? 'Dernier jour' : `${left} j restant${left > 1 ? 's' : ''}`;
-
-  const blockCount = Math.min(s.goalSessions, 10);
-  renderBlocks($('#t-sessions-blocks'), Math.round((week.sessions / s.goalSessions) * blockCount), blockCount);
-  renderBlocks($('#t-minutes-blocks'), Math.round((week.minutes / s.goalMinutes) * 8), 8);
-  od['t-sessions'].set(fmtNum(week.sessions), { roll: animate, delay: 80 });
-  od['t-minutes'].set(fmtNum(week.minutes), { roll: animate, delay: 140 });
-  $('#t-sessions-foot').textContent = `Sem. dernière : ${fmtNum(week.prevSessions)}`;
-  $('#t-minutes-foot').textContent = `Sem. dernière : ${fmtNum(week.prevMinutes)}`;
+  $('#week-left').textContent = left === 0 ? 'Dernier jour' : `${left} ${plural(left, 'jour restant', 'jours restants')}`;
+  $('#week-prev').textContent = `Semaine dernière : ${fmtNum(week.prevSessions)} ${plural(week.prevSessions, 'séance', 'séances')}, ${fmtNum(week.prevMinutes)} min`;
 
   const recent = allEntries().slice(0, 4);
   $('#recent-card').hidden = !recent.length || !shown.has('recent');
@@ -165,7 +156,7 @@ function renderStreak() {
   $('#streak').hidden = !cardOn('streak');
   $('#streak-n').textContent = fmtNum(s.current);
   $('#streak-unit').textContent = `semaine${s.current > 1 ? 's' : ''} d’affilée`;
-  $('#streak-foot').textContent = `Record : ${fmtNum(s.best)} · Objectif : ${state.settings.goalSessions} séance${state.settings.goalSessions > 1 ? 's' : ''} par semaine`;
+  $('#streak-foot').textContent = `Record : ${fmtNum(s.best)}. Une semaine compte à partir de ${state.settings.goalSessions} séance${state.settings.goalSessions > 1 ? 's' : ''}.`;
   $('#streak-weeks').innerHTML = s.last.map((on, i) => `<i class="block${on ? ' on' : ''}" style="--i:${i}"></i>`).join('');
 }
 $('#coach').addEventListener('click', () => { coachTurn += 1; renderCoach(); });
@@ -180,10 +171,6 @@ function renderRecords() {
 }
 const kgText = (v) => fmtNum(v, Number.isInteger(v) ? 0 : Number.isInteger(v * 10) ? 1 : 2);
 const setText = (s) => (s.kg ? `${s.reps} × ${kgText(s.kg)} kg` : `${s.reps} rép.`);
-
-function renderBlocks(host, filled, total) {
-  host.innerHTML = Array.from({ length: total }, (_, i) => `<i class="block${i < filled ? ' on' : ''}" style="--i:${i}"></i>`).join('');
-}
 
 function deltaTone(d) {
   const dir = state.settings.direction;
@@ -235,7 +222,7 @@ function rowHtml(e, showDay = false) {
   if (e.load) parts.push(`${fmtNum(e.load, e.load % 1 ? 1 : 0)} kg`);
   return `<li><button class="row press" data-kind="workout" data-id="${esc(e.id)}">
     <span class="row-ico">${icon}</span>
-    <span class="row-main"><div class="row-title">${esc(name)}</div>${parts.length ? `<div class="row-sub">${esc(parts.join(' · '))}</div>` : ''}</span>
+    <span class="row-main"><div class="row-title">${esc(name)}</div>${parts.length ? `<div class="row-sub">${esc(parts.join(', '))}</div>` : ''}</span>
     <span class="row-val">${fmtNum(e.duration)} min${burn != null ? `<small>≈ ${fmtNum(burn)} kcal</small>` : ''}</span></button></li>`;
 }
 
@@ -564,7 +551,7 @@ function workoutForm(root, entry, slot) {
     const burn = kcal(d, state.weights);
     $('#f-est', root).textContent = burn == null
       ? 'Ajoute une pesée pour estimer les calories.'
-      : `≈ ${fmtNum(burn)} kcal estimées · MET ${fmtNum(metFor(d), 1)}`;
+      : `≈ ${fmtNum(burn)} kcal estimées, MET ${fmtNum(metFor(d), 1)}`;
   };
   let touched = !!draft || !!slot;
   const keep = () => {
@@ -708,13 +695,11 @@ function celebrate(button) {
   const success = $('#success');
   success.classList.add('show');
   navigator.vibrate?.([8, 40, 12]);
-  const disc = $('.success-disc', success).getBoundingClientRect();
-  setTimeout(() => confetti($('#confetti'), disc.left + disc.width / 2, disc.top + disc.height / 2), reduced() ? 0 : 140);
   setTimeout(() => {
     closeSheet();
     button.disabled = false;
     enterTab(state.tab);
-  }, reduced() ? 500 : 1000);
+  }, 650);
 }
 
 async function deleteEntry(store, entry) {
@@ -859,12 +844,12 @@ function openSessionsPage(from, to, label) {
       });
       const types = [...byType.entries()].sort((a, b) => b[1].minutes - a[1].minutes);
       body.innerHTML = `
-        <div class="stat-row page-stats rise">
+        <div class="stat-row page-stats">
           <div><p class="label">Séances</p><span class="num num-md" data-od="${fmtNum(list.length)}"></span></div>
           <div><p class="label">Minutes</p><span class="num num-md" data-od="${fmtNum(minutes)}"></span></div>
           <div><p class="label">≈ Kcal</p><span class="num num-md" data-od="${burns.length ? fmtNum(burns.reduce((a, b) => a + b, 0)) : '–'}"></span></div>
         </div>
-        <article class="card rise" style="--i:1">
+        <article class="card">
           <div class="card-head"><h2>Par sport</h2><span class="muted">minutes</span></div>
           <ul class="split">${types.map(([k, t], i) => `
             <li><span class="split-name"><span class="split-ico">${sportOf(k).svg}</span>${esc(sportOf(k).name)}<small>${fmtNum(t.count)} séance${t.count > 1 ? 's' : ''}</small></span>
@@ -929,29 +914,29 @@ function openWorkoutPage(id) {
       const icon = sportOf(w.type).svg;
       const vol = volume(w);
       body.innerHTML = `
-        <article class="card detail-hero rise">
+        <article class="card detail-hero">
           <span class="detail-ico">${icon}</span>
           <p class="label">Durée</p>
           <div class="big-line"><span class="num num-xl" data-od="${fmtNum(w.duration)}"></span><span class="unit">min</span></div>
         </article>
-        <div class="detail-grid rise" style="--i:1">${workoutCells(w, burn).map(([label, val, unit]) => `
+        <div class="detail-grid">${workoutCells(w, burn).map(([label, val, unit]) => `
           <div class="card detail-cell"><p class="label">${label}</p><p class="detail-val">${val}${unit ? ` <small>${unit}</small>` : ''}</p></div>`).join('')}</div>
-        ${w.exercises?.length ? `<article class="card rise" style="--i:2">
+        ${w.exercises?.length ? `<article class="card">
           <div class="card-head"><h2>Exercices</h2>${vol ? `<span class="muted">${fmtNum(Math.round(vol))} kg soulevés</span>` : ''}</div>
           <ul class="ex-view">${w.exercises.map((x) => `<li><b>${esc(x.name)}</b><span>${x.sets.map((s) => `<i>${setText(s)}</i>`).join('')}</span></li>`).join('')}</ul>
         </article>` : ''}
-        ${w.note ? `<article class="card rise" style="--i:2"><div class="card-head"><h2>Note</h2></div><p class="note-text">${esc(w.note)}</p></article>` : ''}
-        ${burn != null && !w.burn ? `<article class="card rise" style="--i:2">
+        ${w.note ? `<article class="card"><div class="card-head"><h2>Note</h2></div><p class="note-text">${esc(w.note)}</p></article>` : ''}
+        ${burn != null && !w.burn ? `<article class="card">
           <div class="card-head"><h2>Calcul des calories</h2></div>
           <p class="formula">${fmtNum(metFor(w), 1)} MET × ${fmtNum(kg, 1)} kg × ${hoursText(w.duration)} h</p>
           <p class="foot">Estimation moyenne, pas une mesure.</p>
         </article>` : ''}
-        ${prev ? `<article class="card rise" style="--i:3">
+        ${prev ? `<article class="card">
           <div class="card-head"><h2>Séance précédente</h2></div>
           <ul class="rows">${rowHtml({ kind: 'workout', ...prev }, true)}</ul>
           <ul class="compare">${compareRows(w, prev)}</ul>
         </article>` : ''}
-        <button class="btn btn-block press rise" style="--i:4" id="page-edit">Modifier la séance</button>`;
+        <button class="btn btn-block press" id="page-edit">Modifier la séance</button>`;
       $('#page-edit', body).onclick = () => openAdd('workout', state.workouts.find((r) => r.id === id));
       body.querySelectorAll('[data-od]').forEach((n) => setOdometer(n, n.dataset.od, first));
       return true;
@@ -1257,7 +1242,6 @@ function fixViewport() {
 async function boot() {
   fixViewport();
   addEventListener('resize', fixViewport);
-  installSpring();
   document.addEventListener('touchstart', () => {}, { passive: true }); // active :active sur iOS
   await loadState();
   applyTheme();

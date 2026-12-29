@@ -26,19 +26,16 @@ const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
+// Un disque de musculation vu de face : la fonte et son trou central.
 const RINGS = [
-  { R: 0.335, sweep: 0.80, a: hex('#E5182F'), b: hex('#E5182F') },
-  { R: 0.235, sweep: 0.66, a: hex('#F4F4F5'), b: hex('#F4F4F5') },
-  { R: 0.135, sweep: 0.87, a: hex('#8E8E96'), b: hex('#8E8E96') },
+  { R: 0.225, w: 0.2, sweep: 1, a: hex('#EDECEA'), b: hex('#EDECEA') },
 ];
-const STROKE = 0.078;
 
 // Dessine les anneaux dans un buffer, centrés en (cx, cy), avec une échelle `s` en pixels.
 function drawRings(buf, W, H, cx, cy, s) {
   const half = (s * 0.42) | 0;
   const x0 = Math.max(0, (cx - half) | 0), x1 = Math.min(W, (cx + half) | 0);
   const y0 = Math.max(0, (cy - half) | 0), y1 = Math.min(H, (cy + half) | 0);
-  const w = STROKE * s;
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
       const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
@@ -49,8 +46,9 @@ function drawRings(buf, W, H, cx, cy, s) {
       let c = [buf[i], buf[i + 1], buf[i + 2]];
       for (const ring of RINGS) {
         const R = ring.R * s;
+        const w = ring.w * s;
         const track = clamp01(0.5 - (Math.abs(r - R) - w / 2));
-        if (track > 0) c = mix(c, ring.a, track * 0.17);
+        if (track > 0) c = mix(c, ring.a, 0);
         let d;
         if (th <= ring.sweep) d = Math.abs(r - R) - w / 2;
         else {
@@ -68,7 +66,7 @@ function drawRings(buf, W, H, cx, cy, s) {
 
 function icon(size, scale = 1) {
   const buf = Buffer.alloc(size * size * 3);
-  const top = hex('#191012'), bottom = hex('#050506');
+  const top = hex('#1b1d1f'), bottom = hex('#1b1d1f');
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const c = mix(top, bottom, clamp01((x * 0.25 + y * 0.75) / size));
@@ -82,7 +80,7 @@ function icon(size, scale = 1) {
 
 function splash(W, H) {
   const buf = Buffer.alloc(W * H * 3);
-  const bg = hex('#050506');
+  const bg = hex('#1b1d1f');
   for (let i = 0; i < buf.length; i += 3) { buf[i] = bg[0]; buf[i + 1] = bg[1]; buf[i + 2] = bg[2]; }
   drawRings(buf, W, H, W / 2, H / 2, W * 0.42);
   return png(W, H, buf);

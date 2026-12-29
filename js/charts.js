@@ -209,7 +209,7 @@ export class WeightChart {
       const from = this.cur;
       const live = { line: target.line.map((p) => [...p]), ma: target.ma.map((p) => [...p]) };
       this.cancel = tween({
-        duration: 720,
+        duration: 360,
         easing: ease.linear,
         onUpdate: (_, raw) => {
           for (let i = 0; i < SAMPLES; i++) {
@@ -240,7 +240,7 @@ export class WeightChart {
       this.clipRect.setAttribute('width', 0);
       this.tip.setAttribute('opacity', 1);
       this.cancel = tween({
-        duration: 1250,
+        duration: 500,
         delay: 180,
         easing: ease.inOutCubic,
         onUpdate: (p) => {
@@ -438,7 +438,7 @@ export class BarChart {
         pairs.push({ from, to });
       }
       this.cancel = tween({
-        duration: 680,
+        duration: 360,
         easing: ease.linear,
         onUpdate: (_, raw) => {
           pairs.forEach(({ from, to }, i) => {
@@ -504,55 +504,6 @@ export class BarChart {
   }
 }
 
-// Anneaux façon Apple Watch.
-export class Rings {
-  constructor(host, defs) {
-    this.host = host;
-    this.defs = defs;
-    const size = 148;
-    const c = size / 2;
-    const stroke = 12;
-    const gap = 3;
-    const svg = S('svg', { viewBox: `0 0 ${size} ${size}`, class: 'rings-svg', role: 'img' });
-    this.svg = svg;
-    const d = S('defs', {}, svg);
-    this.arcs = defs.map((def, i) => {
-      const id = `ring${uid++}`;
-      const g = S('linearGradient', { id, x1: 0, y1: 0, x2: 1, y2: 1 }, d);
-      S('stop', { offset: '0%', 'stop-color': def.a }, g);
-      S('stop', { offset: '100%', 'stop-color': def.b }, g);
-      const r = c - stroke / 2 - i * (stroke + gap);
-      S('circle', { class: 'ring-track', cx: c, cy: c, r, 'stroke-width': stroke, stroke: def.a }, svg);
-      const arc = S('circle', {
-        class: 'ring-arc', cx: c, cy: c, r, 'stroke-width': stroke, stroke: `url(#${id})`,
-        pathLength: 100, 'stroke-dasharray': '0 100', opacity: 0, transform: `rotate(-90 ${c} ${c})`,
-      }, svg);
-      return { arc, p: 0 };
-    });
-    host.append(svg);
-    this.cancels = [];
-  }
-
-  set(values, { fromZero = true, label = '' } = {}) {
-    this.cancels.forEach((f) => f());
-    this.svg.setAttribute('aria-label', label);
-    this.cancels = this.arcs.map((a, i) => {
-      const from = fromZero ? 0 : a.p;
-      const to = clamp(values[i], 0, 1) * 100;
-      return tween({
-        duration: 1300,
-        delay: 150 + i * 170,
-        easing: ease.outQuart,
-        onUpdate: (p) => {
-          a.p = lerp(from, to, p);
-          a.arc.setAttribute('stroke-dasharray', `${a.p.toFixed(2)} 100`);
-          a.arc.setAttribute('opacity', a.p > 0.05 ? 1 : 0);
-        },
-      });
-    });
-  }
-}
-
 // Mini-courbe de la carte « Aujourd'hui ».
 export function drawSpark(host, values) {
   host.textContent = '';
@@ -579,7 +530,7 @@ export function drawSpark(host, values) {
   area.style.opacity = 0;
   dot.style.opacity = 0;
   tween({
-    duration: 1000, delay: 260, easing: ease.inOutCubic,
+    duration: 450, delay: 0, easing: ease.inOutCubic,
     onUpdate: (p) => { line.style.strokeDashoffset = 1 - p; area.style.opacity = p; dot.style.opacity = p > 0.97 ? 1 : 0; },
   });
 }

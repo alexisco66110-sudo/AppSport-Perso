@@ -3,12 +3,16 @@ import { DEFAULT_SPORTS, ICONS, EFFORTS, BUILTIN } from './sports.js';
 import { TONES } from './coach.js';
 
 export const CARDS = {
-  coach: 'Message du jour', next: 'Prochaine séance', weight: 'Poids', week: 'Objectif de la semaine',
-  goal: 'Compte à rebours', tiles: 'Séances et minutes', streak: 'Série de semaines', recent: 'Dernières activités',
+  coach: 'Message du jour', week: 'Cette semaine', next: 'Prochaine séance', weight: 'Poids',
+  goal: 'Compte à rebours', streak: 'Série de semaines', recent: 'Dernières activités',
 };
-export const ACCENTS = { red: ['Rouge', '#e5182f', '229,24,47'], orange: ['Orange', '#d9500b', '217,80,11'], green: ['Vert', '#11853f', '17,133,63'], blue: ['Bleu', '#2563eb', '37,99,235'], violet: ['Violet', '#8b3fe0', '139,63,224'] };
+// [nom, couleur, texte posé dessus]. Les teintes reprennent celles des disques de musculation.
+export const ACCENTS = {
+  neutral: ['Neutre', 'var(--ink)', null], brick: ['Rouge', '#b9473d', '#ffffff'], blue20: ['Bleu', '#3f6ca8', '#ffffff'],
+  yellow: ['Jaune', '#d6a93c', '#1b1d1f'], pine: ['Vert', '#3b7a58', '#ffffff'],
+};
 export const DEFAULTS = {
-  goalSessions: 4, goalMinutes: 150, goalDays: 4, direction: 'lose', theme: 'dark', accent: 'red',
+  goalSessions: 4, goalMinutes: 150, goalDays: 4, direction: 'lose', theme: 'dark', accent: 'neutral',
   targetWeight: null, event: null, rest: 90, lead: 30, tone: 'fun', own: [], plan: [],
   sports: DEFAULT_SPORTS, cards: Object.keys(CARDS).map((id) => ({ id, on: true })),
 };
