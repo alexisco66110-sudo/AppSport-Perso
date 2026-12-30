@@ -101,7 +101,7 @@ function renderToday(animate = true) {
     [week.sessions, s.goalSessions, plural(s.goalSessions, 'séance', 'séances')],
     [week.minutes, s.goalMinutes, 'minutes'],
     [week.activeDays, s.goalDays, plural(s.goalDays, 'jour actif', 'jours actifs')],
-  ].map(([v, goal, name]) => `<li><b>${fmtNum(v)}</b><small> sur ${fmtNum(goal)}</small><span>${name}</span></li>`).join('');
+  ].map(([v, goal, name]) => `<li><b>${fmtNum(v)}</b><small> sur ${fmtNum(goal)}</small><span>${name}</span><i style="--p:${goal ? Math.min(1, v / goal) : 0}"></i></li>`).join('');
   const left = 7 - ((now.getDay() + 6) % 7) - 1;
   $('#week-left').textContent = left === 0 ? 'Dernier jour' : `${left} ${plural(left, 'jour restant', 'jours restants')}`;
   $('#week-prev').textContent = `Semaine dernière : ${fmtNum(week.prevSessions)} ${plural(week.prevSessions, 'séance', 'séances')}, ${fmtNum(week.prevMinutes)} min`;
@@ -1236,7 +1236,9 @@ const pages = initPages({
 function fixViewport() {
   const standalone = navigator.standalone === true;
   const gap = standalone && innerHeight > innerWidth ? screen.height - innerHeight : 0;
-  document.documentElement.style.setProperty('--gap-b', `${gap > 0 && gap <= 100 ? gap : 0}px`);
+  // Fenêtre trop courte : la barre reste dedans (sinon elle est coupée), sans marge basse en plus.
+  const st = document.documentElement.style;
+  if (gap > 20 && gap <= 100) st.setProperty('--safe-b', '0px'); else st.removeProperty('--safe-b');
 }
 
 async function boot() {
